@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>闲鱼智能客服系统 · 项目说明</title>
+<style>
+  :root{
+    --ink:#1c1c1e; --ink2:#55555c; --ink3:#88888f;
+    --line:#e4e4e8; --bg:#ffffff; --soft:#f7f7f9;
+    --blue:#185fa5; --blue-soft:#eef4fb;
+    --teal:#0f6e56; --teal-soft:#eaf6f1;
+    --amber:#854f0b; --amber-soft:#fdf3e4;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--soft); color:var(--ink);
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+    font-size:14px; line-height:1.75; -webkit-font-smoothing:antialiased;
+  }
+  .page{max-width:900px;margin:0 auto;background:var(--bg);padding:56px 60px 64px;}
+  header{border-bottom:2px solid var(--ink);padding-bottom:22px;margin-bottom:34px}
+  .eyebrow{font-size:12px;letter-spacing:.14em;color:var(--ink3);text-transform:uppercase;margin-bottom:10px}
+  h1{font-size:27px;font-weight:600;margin:0 0 12px;letter-spacing:-.01em}
+  .lede{font-size:14.5px;color:var(--ink2);margin:0;max-width:660px}
+  .meta{margin-top:16px;font-size:12px;color:var(--ink3)}
+  h2{font-size:16px;font-weight:600;margin:40px 0 14px;padding-left:11px;border-left:3px solid var(--ink)}
+  h3{font-size:13.5px;font-weight:600;margin:0 0 6px}
+  p{margin:0 0 10px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .card{border:1px solid var(--line);border-radius:10px;padding:16px 16px 14px}
+  .card .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:4px;margin-bottom:8px}
+  .card p{font-size:12.5px;color:var(--ink2);margin:0;line-height:1.65}
+  .t-blue{background:var(--blue-soft);color:var(--blue)}
+  .t-teal{background:var(--teal-soft);color:var(--teal)}
+  .t-amber{background:var(--amber-soft);color:var(--amber)}
+  ol.steps{list-style:none;counter-reset:s;padding:0;margin:0}
+  ol.steps li{position:relative;padding:0 0 20px 46px;counter-increment:s;border-left:1px solid var(--line);margin-left:13px}
+  ol.steps li:last-child{border-left-color:transparent;padding-bottom:0}
+  ol.steps li::before{
+    content:counter(s);position:absolute;left:-14px;top:0;width:27px;height:27px;border-radius:50%;
+    background:var(--ink);color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center;
+  }
+  ol.steps strong{display:block;font-size:13.5px;font-weight:600;margin-bottom:2px}
+  ol.steps span{font-size:12.5px;color:var(--ink2)}
+  ol.steps .why{display:block;font-size:12px;color:var(--ink3);margin-top:4px}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-weight:600;color:var(--ink2);background:var(--soft);font-size:12px}
+  td.k{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--blue);white-space:nowrap}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .stat{padding:16px 14px;border-right:1px solid var(--line)}
+  .stat:last-child{border-right:0}
+  .stat b{display:block;font-size:21px;font-weight:600;letter-spacing:-.02em;margin-bottom:2px}
+  .stat span{font-size:11.5px;color:var(--ink3)}
+  .quote{background:var(--soft);border-radius:10px;padding:18px 20px;font-size:13px;color:var(--ink2);line-height:1.85}
+  .quote b{color:var(--ink);font-weight:600}
+  .fig{border:1px solid var(--line);border-radius:10px;padding:22px 20px 16px;background:#fff}
+  .cap{font-size:11.5px;color:var(--ink3);text-align:center;margin-top:10px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink3)}
+  @media print{
+    body{background:#fff}
+    .page{padding:0;max-width:none}
+    h2{break-after:avoid}
+    .card,.fig,ol.steps li{break-inside:avoid}
+  }
+  @media (max-width:720px){
+    .page{padding:32px 22px}
+    .grid3,.two{grid-template-columns:1fr}
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .stat:nth-child(2){border-right:0}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header>
+  <div class="eyebrow">项目说明 · 非技术阅读版</div>
+  <h1>闲鱼智能客服系统</h1>
+  <p class="lede">一套给闲鱼卖家用的 AI 客服：买家半夜来问价、问参数、催发货，系统自己接、自己回、自己记录，卖家只需要在一个网页后台里管知识、管话术、看数据。</p>
+  <div class="meta">个人独立完成 · Python / FastAPI / Vue3 / ChromaDB / 大模型 API</div>
+</header>
+
+<h2>一、它解决的是什么问题</h2>
+<p>二手交易的特点是「咨询碎、回复慢、话术重复」。一天几十条消息里，八九成是同样几个问题：还能便宜吗、电池怎么样、什么时候发货、能不能包邮。真人盯盘不现实，纯自动回复又答不准。</p>
+<div class="grid3">
+  <div class="card">
+    <span class="tag t-blue">痛点一</span>
+    <h3>回复不及时</h3>
+    <p>买家往往同时问好几家，谁先回谁拿单。夜里和忙时的空窗期，直接等于丢单。</p>
+  </div>
+  <div class="card">
+    <span class="tag t-teal">痛点二</span>
+    <h3>答得不准</h3>
+    <p>商品参数、退换货规则记不清，随口答错会引来纠纷和差评。</p>
+  </div>
+  <div class="card">
+    <span class="tag t-amber">痛点三</span>
+    <h3>过程不可控</h3>
+    <p>机器人回了什么、为什么这么回，卖家看不到也改不了，出问题只能翻日志。</p>
+  </div>
+</div>
+
+<h2>二、一条消息进来后发生了什么</h2>
+<p>整个系统可以理解成一条流水线：消息进来 → 判断该谁处理 → 查资料 → 组织语言 → 发出去并留档。</p>
+
+<div class="fig">
+<svg viewBox="0 0 680 384" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>一条买家消息的处理流程</title>
+<desc>买家消息经网关校验后进入意图识别，分发给议价、技术、客服三类专家，检索知识库后生成回复回发。</desc>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+</defs>
+<g>
+<rect x="40" y="60" width="180" height="56" rx="8" fill="#eef4fb" stroke="#185fa5" stroke-width="0.5"/>
+<text x="130" y="80" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="14" font-weight="500" fill="#0c447c">买家发来消息</text>
+<text x="130" y="99" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="12" fill="#185fa5">闲鱼实时推送</text>
+</g>
+<path d="M220 88 H248" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/>
+<g>
+<rect x="250" y="60" width="180" height="56" rx="8" fill="#eef4fb" stroke="#185fa5" stroke-width="0.5"/>
+<text x="340" y="80" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="14" font-weight="500" fill="#0c447c">消息网关</text>
+<text x="340" y="99" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="12" fill="#185fa5">验签 · 解密 · 过期过滤</text>
+</g>
+<path d="M430 88 H458" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)"/>
+<g>
+<rect x="460" y="60" width="180" height="56" rx="8" fill="#eef4fb" stroke="#185fa5" stroke-width="0.5"/>
+<text x="550" y="80" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="14" font-weight="500" fill="#0c447c">意图识别</text>
+<text x="550" y="99" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="12" fill="#185fa5">关键词规则 + 大模型</text>
+</g>
+<path d="M550 116 V148 H110 V178" fill="none" stroke="#888780" stroke-width="1.5"/>
+<path d="M550 148 H340 V178" fill="none" stroke="#888780" stroke-width="1.5"/>
+<path d="M550 148 V178" fill="none" stroke="#888780" stroke-width="1.5"/>
+<path d="M108 176 L110 179 L112 176" fill="none" stroke="#888780" stroke-width="1.5"/>
+<path d="M338 176 L340 179 L342 176" fill="none" stroke="#888780" stroke-width="1.5"/>
+<path d="M548 176 L550 179 L552 176" fill="none" stroke="#888780" stroke-width="1.5"/>
+<g>
+<rect x="40" y="180" width="140" height="56" rx="8" fill="#eaf6f1" stroke="#0f6e56" stroke-width="0.5"/>
+<text x="110" y="200" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="14" font-weight="500" fill="#085041">议价专家</text>
+<text x="110" y="219" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="12" fill="#0f6e56">阶梯让步</text>
+</g>
+<g>
+<rect x="250" y="180" width="180" height="56" rx="8" fill="#eaf6f1" stroke="#0f6e56" stroke-width="0.5"/>
+<text x="340" y="200" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="14" font-weight="500" fill="#085041">技术专家</text>
+<text x="340" y="219" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="12" fill="#0f6e56">先查知识库再作答</text>
+</g>
+<g>
+<rect x="500" y="180" width="140" height="56" rx="8" fill="#eaf6f1" stroke="#0f6e56" stroke-width="0.5"/>
+<text x="570" y="200" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="14" font-weight="500" fill="#085041">客服专家</text>
+<text x="570" y="219" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="12" fill="#0f6e56">物流售后</text>
+</g>
+<path d="M110 236 V262 H330 V288" fill="none" stroke="#888780" stroke-width="1.5"/>
+<path d="M340 236 V288" fill="none" stroke="#888780" stroke-width="1.5"/>
+<path d="M570 236 V262 H350 V288" fill="none" stroke="#888780" stroke-width="1.5"/>
+<g>
+<rect x="170" y="290" width="340" height="56" rx="8" fill="#eef4fb" stroke="#185fa5" stroke-width="0.5"/>
+<text x="340" y="310" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="14" font-weight="500" fill="#0c447c">生成回复并回发买家</text>
+<text x="340" y="329" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="12" fill="#185fa5">写库留痕 · 议价计数 · 安全过滤</text>
+</g>
+</svg>
+<div class="cap">图 1　一条买家消息的完整处理链路</div>
+</div>
+
+<ol class="steps" style="margin-top:26px">
+  <li>
+    <strong>接消息</strong>
+    <span>与闲鱼保持一条不断开的长连接，买家一发消息就推过来。每 15 秒心跳一次确认通道还活着，断开自动重连。</span>
+    <span class="why">为什么要长连接：轮询请求太重，还会漏消息、延迟高。</span>
+  </li>
+  <li>
+    <strong>过安检</strong>
+    <span>解密内容、丢弃 5 分钟前的旧消息、忽略「对方正在输入」这类系统噪声，并判断这条是不是卖家自己在操作。</span>
+    <span class="why">为什么要过滤：半夜重连时会涌进一批历史消息，全回一遍会骚扰买家。</span>
+  </li>
+  <li>
+    <strong>判断该谁处理</strong>
+    <span>先用关键词和固定规则快速分流（问参数走技术、问能不能便宜走议价）；规则认不出来的，交给大模型判断属于哪一类，再不行落到通用客服。</span>
+    <span class="why">为什么分两层：规则又快又免费，能覆盖大部分常见问法；大模型兜住长尾和口语化表达。</span>
+  </li>
+  <li>
+    <strong>查资料再回答</strong>
+    <span>技术类问题会先去知识库检索卖家上传的说明书、FAQ，把相关段落取出来交给模型，让它照着自己的资料说话，而不是凭记忆编。</span>
+    <span class="why">这就是 RAG（检索增强生成）：把「闭卷考试」变成「开卷考试」，避免瞎编参数。</span>
+  </li>
+  <li>
+    <strong>回复并留痕</strong>
+    <span>回复发出去的同时写进数据库，带上本次意图标签；如果是议价，还会累加「第几轮砍价」，让下一轮让步幅度更合理。</span>
+    <span class="why">为什么记轮次：避免买家反复砍价时机器人每次都让同样多，把价格谈穿。</span>
+  </li>
+</ol>
+
+<div class="quote" style="margin-top:26px">
+  <b>还有两条兜底规则。</b>
+  第一，卖家在对话里回一个「。」，该会话就切换成人工接管，机器人闭嘴，一小时后自动恢复。
+  第二，回复内容若出现「微信、支付宝、银行卡、线下」等站外引流词，会被安全过滤替换成提醒，避免违规。
+</div>
+
+<h2>三、后台长什么样，为什么要有后台</h2>
+<p>只有自动回复，系统是「黑盒」。所以配了一个网页管理后台，卖家用它管内容、管话术、看效果。</p>
+
+<div class="fig">
+<svg viewBox="0 0 680 372" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>双进程与共享数据层架构</title>
+<desc>Bot 主进程负责接入闲鱼与生成回复，Web 管理后台负责可视化运维，两者通过 SQLite、Chroma 向量库和提示词目录交换数据。</desc>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+</defs>
+<rect x="40" y="44" width="280" height="176" rx="16" fill="#eef4fb" stroke="#185fa5" stroke-width="0.5"/>
+<text x="60" y="68" dominant-baseline="central" font-family="sans-serif" font-size="14" font-weight="500" fill="#0c447c">Bot 主进程（7×24 常驻）</text>
+<rect x="60" y="86" width="240" height="46" rx="8" fill="#ffffff" stroke="#185fa5" stroke-width="0.5"/>
+<text x="180" y="109" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="13" fill="#1c1c1e">长连接接入闲鱼消息</text>
+<rect x="60" y="146" width="240" height="46" rx="8" fill="#ffffff" stroke="#185fa5" stroke-width="0.5"/>
+<text x="180" y="169" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="13" fill="#1c1c1e">意图路由 + 知识库检索</text>
+<rect x="360" y="44" width="280" height="176" rx="16" fill="#eaf6f1" stroke="#0f6e56" stroke-width="0.5"/>
+<text x="380" y="68" dominant-baseline="central" font-family="sans-serif" font-size="14" font-weight="500" fill="#085041">Web 管理后台（:8000）</text>
+<rect x="380" y="86" width="240" height="46" rx="8" fill="#ffffff" stroke="#0f6e56" stroke-width="0.5"/>
+<text x="500" y="109" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="13" fill="#1c1c1e">仪表盘 · 会话 · 知识库</text>
+<rect x="380" y="146" width="240" height="46" rx="8" fill="#ffffff" stroke="#0f6e56" stroke-width="0.5"/>
+<text x="500" y="169" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="13" fill="#1c1c1e">提示词 · 配置 · 运行日志</text>
+<path d="M180 220 V256" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<path d="M500 220 V256" fill="none" stroke="#888780" stroke-width="1.5" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<rect x="40" y="262" width="600" height="88" rx="12" fill="#f7f7f9" stroke="#b4b2a9" stroke-width="0.5"/>
+<text x="60" y="282" dominant-baseline="central" font-family="sans-serif" font-size="13" fill="#55555c">共享数据层（两个进程都读写，不经过任何中间件）</text>
+<rect x="56" y="298" width="180" height="36" rx="8" fill="#ffffff" stroke="#b4b2a9" stroke-width="0.5"/>
+<text x="146" y="316" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="12" fill="#1c1c1e">SQLite 对话与命令队列</text>
+<rect x="250" y="298" width="180" height="36" rx="8" fill="#ffffff" stroke="#b4b2a9" stroke-width="0.5"/>
+<text x="340" y="316" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="12" fill="#1c1c1e">Chroma 知识向量库</text>
+<rect x="444" y="298" width="180" height="36" rx="8" fill="#ffffff" stroke="#b4b2a9" stroke-width="0.5"/>
+<text x="534" y="316" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="12" fill="#1c1c1e">prompts 提示词文件</text>
+</svg>
+<div class="cap">图 2　两个进程分工，靠共享文件交换数据，不引入消息队列等额外组件</div>
+</div>
+
+<div class="two" style="margin-top:24px">
+  <div>
+    <h3>后台能做的六件事</h3>
+    <table>
+      <tr><th>页面</th><th>卖家在这里做什么</th></tr>
+      <tr><td>仪表盘</td><td>看今天多少条消息、多少会话、意图分布</td></tr>
+      <tr><td>会话浏览</td><td>逐条看对话，机器人回复带意图标签</td></tr>
+      <tr><td>知识库</td><td>上传 FAQ / 说明书，当场试用检索效果</td></tr>
+      <tr><td>提示词</td><td>改机器人的说话风格，保存后立即生效</td></tr>
+      <tr><td>配置管理</td><td>填 API Key、Cookie，一键检测是否连通</td></tr>
+      <tr><td>运行日志</td><td>出问题时按关键字查两个进程的日志</td></tr>
+    </table>
+  </div>
+  <div>
+    <h3>三个容易被忽略的设计</h3>
+    <p style="font-size:12.5px;color:#55555c">
+      <b style="color:#1c1c1e">热更新。</b>改提示词不用重启服务——后台把命令写进一张队列表，机器人每 10 秒取一次，自动重新加载。改配置才需要重启，且是自动完成。
+    </p>
+    <p style="font-size:12.5px;color:#55555c">
+      <b style="color:#1c1c1e">优雅降级。</b>知识库或大模型临时挂了，系统会跳过长知识检索，继续用基础能力回复，而不是整个停摆。
+    </p>
+    <p style="font-size:12.5px;color:#55555c">
+      <b style="color:#1c1c1e">零额外依赖。</b>两个进程只靠共享的 SQLite 文件和目录通信，不需要部署 Redis、RabbitMQ，一台小服务器就能跑。
+    </p>
+  </div>
+</div>
+
+<h2>四、技术名词的大白话对照</h2>
+<table>
+  <tr><th style="width:150px">名词</th><th>一句话解释</th><th style="width:210px">在这个项目里用来干什么</th></tr>
+  <tr><td class="k">RAG</td><td>回答前先查资料，再让模型照着资料说</td><td>技术咨询不再编造参数，答案有出处</td></tr>
+  <tr><td class="k">Agent</td><td>带角色设定的 AI 助手，各有各的分工和话术</td><td>议价、技术、客服三种角色分开调</td></tr>
+  <tr><td class="k">Embedding</td><td>把文字变成一串数字，让计算机能算「意思像不像」</td><td>买家问「续航咋样」也能命中「电池容量」</td></tr>
+  <tr><td class="k">向量库</td><td>专门存这种数字、并且擅长找相似项的数据库</td><td>ChromaDB，存知识库片段</td></tr>
+  <tr><td class="k">WebSocket</td><td>客户端和服务端之间一条一直开着的通道</td><td>闲鱼消息实时到达，不用反复询问</td></tr>
+  <tr><td class="k">FastAPI / Vue3</td><td>分别做后台接口和网页界面</td><td>管理后台的六个页面</td></tr>
+</table>
+
+<h2>五、项目体量</h2>
+<div class="stats">
+  <div class="stat"><b>约 5,000</b><span>行代码（Python + 前端）</span></div>
+  <div class="stat"><b>4</b><span>类专家 Agent</span></div>
+  <div class="stat"><b>6</b><span>个后台页面</span></div>
+  <div class="stat"><b>5</b><span>张数据表 + 1 个向量库</span></div>
+</div>
+<p style="font-size:12.5px;color:#88888f;margin-top:12px">独立完成需求设计、后端、前端、部署（Docker Compose 双容器）与运维文档，代码开源。</p>
+
+<h2>六、如果只给一分钟，这么说</h2>
+<div class="quote">
+  「这是一个闲鱼卖家的 AI 客服。它跟闲鱼保持长连接，买家消息进来后，先做清洗和去重，再用<b>规则加模型两层判断</b>这条消息属于议价、问参数还是问售后，然后交给对应的专家角色来回答。<b>问参数时会先去我搭的知识库里检索卖家自己的资料</b>，让模型照着资料回答，而不是瞎编。回复完会把对话、意图、砍价轮次都记下来。<br><br>
+  另外我配了一个网页后台，卖家可以自己上传知识、改机器人的话术，<b>改完十秒内自动生效不用重启</b>，还能看统计和日志。技术上刻意做得轻：两个进程共享一个 SQLite 和本地向量库，不依赖 Redis 之类的中间件，一台小机器就能长期跑。」
+</div>
+
+<footer>闲鱼智能客服系统 · 项目说明文档　|　详细技术文档见 README.md</footer>
+</div>
+</body>
+</html>

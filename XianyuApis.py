@@ -205,7 +205,16 @@ class XianyuApis:
                     if 'RGV587_ERROR' in error_msg or '被挤爆啦' in error_msg:
                         logger.error(f"❌ 触发风控: {ret_value}")
                         logger.error("🔴 系统目前无法自动解决，请进入闲鱼网页版-点击消息-过滑块-复制最新的Cookie")
-                        
+
+                        # 非交互环境（容器 / nohup / systemd）没有 stdin，input() 会抛 EOFError，
+                        # 被外层 except 捕获后又重置 retry_count 重试，实测会以约 2 次/秒
+                        # 死循环打接口（既刷爆日志又加重风控）。这种情况直接退出，
+                        # 交给容器 restart 策略（每次重启只发少量请求），人工换 Cookie 后重启即可。
+                        if not (sys.stdin and sys.stdin.isatty()):
+                            logger.error("🔴 非交互环境无法输入新 Cookie，进程退出 —— 请更新 COOKIES_STR 后重启")
+                            time.sleep(2)
+                            sys.exit(1)
+
                         # 获取用户输入的新Cookie
                         print("\n" + "="*50)
                         new_cookie_str = input("请输入新的Cookie字符串 (复制浏览器中的完整cookie，直接回车则退出程序): ").strip()

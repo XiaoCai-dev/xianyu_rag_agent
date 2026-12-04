@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>闲鱼 RAG Agent 可视化平台</title>
-  <link rel="stylesheet" href="https://unpkg.com/element-plus@2.8.4/dist/index.css">
+  <!-- 前端依赖已内置到 /static/vendor（原先走 unpkg CDN，首屏要 6s+，弱网会白屏） -->
+  <link rel="stylesheet" href="/static/vendor/element-plus.index.css">
   <style>
     html, body, #app { margin: 0; height: 100%; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
     .layout { display: flex; height: 100vh; }
@@ -50,9 +51,8 @@
   <script type="importmap">
   {
     "imports": {
-      "vue": "https://unpkg.com/vue@3.5.12/dist/vue.esm-browser.js",
-      "element-plus": "https://unpkg.com/element-plus@2.8.4/dist/index.full.mjs",
-      "element-plus/": "https://unpkg.com/element-plus@2.8.4/"
+      "vue": "/static/vendor/vue.esm-browser.prod.js",
+      "element-plus": "/static/vendor/element-plus.index.full.mjs"
     }
   }
   </script>
