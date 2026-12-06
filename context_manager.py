@@ -129,6 +129,28 @@ class ChatContextManager:
         CREATE INDEX IF NOT EXISTS idx_control_status ON control_queue (status)
         ''')
 
+        # 买家身份档案：昵称与头像由 IM 消息里的 reminderTitle / 用户信息接口填充。
+        # 单独成表而不是塞进 messages，避免同一个人每条消息重复存一份。
+        cursor.execute('''
+        CREATE TABLE IF NOT EXISTS contacts (
+            user_id TEXT PRIMARY KEY,
+            nickname TEXT,
+            avatar_url TEXT,
+            last_seen DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+        ''')
+
+        # 会话模式：auto（Bot 自动回复）/ manual（人工接管）。
+        # 以前只存在 XianyuLive.manual_mode_conversations 内存 set 里，
+        # 进程重启就丢，web 进程也读不到。落库后两个进程共享同一份状态。
+        cursor.execute('''
+        CREATE TABLE IF NOT EXISTS chat_modes (
+            chat_id TEXT PRIMARY KEY,
+            mode TEXT NOT NULL DEFAULT 'auto',
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+        ''')
+
         conn.commit()
         conn.close()
         logger.info(f"聊天历史数据库初始化完成: {self.db_path}")
@@ -204,7 +226,7 @@ class ChatContextManager:
         finally:
             conn.close()
 
-    def add_message_by_chat(self, chat_id, user_id, item_id, role, content, intent=None):
+    def add_message_by_chat(self, chat_id, user_id, item_id, role, content, intent=None, timestamp=None):
         """
         基于会话ID添加新消息到对话历史
         
@@ -215,15 +237,46 @@ class ChatContextManager:
             role: 消息角色 (user/assistant)
             content: 消息内容
             intent: 意图标签(仅assistant消息记录，用于仪表盘统计)
+            timestamp: 消息发生时间（ISO 字符串）。不传则用当前时间。
+                实时消息要传 IM 给的 createAt，否则和从历史同步回来的同一条消息
+                时间基准不一致，去重会失效。
         """
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
         
         try:
+            msg_ts = timestamp or datetime.now().isoformat()
+            # 同一条消息可能既走实时推送、又被重连后的历史补拉捞到。
+            # 补拉那边（add_history_message）有精确去重，这里也加一道，
+            # 否则「先补拉、后收到推送」会把同一条消息插两遍。
+            cursor.execute(
+                "SELECT 1 FROM messages WHERE chat_id=? AND timestamp=? AND content=? LIMIT 1",
+                (str(chat_id), msg_ts, content),
+            )
+            if cursor.fetchone():
+                return
+            # 同上：容忍几十毫秒的时间戳漂移（本地 now() vs IM createAt）
+            cursor.execute(
+                "SELECT 1 FROM messages WHERE chat_id=? AND role=? AND content=? "
+                "AND timestamp IS NOT NULL AND ? IS NOT NULL "
+                "AND ABS(strftime('%s', timestamp) - strftime('%s', ?)) <= 10 LIMIT 1",
+                (str(chat_id), role, content, msg_ts, msg_ts),
+            )
+            if cursor.fetchone():
+                return
+
             # 插入新消息，使用chat_id作为额外标识
             cursor.execute(
                 "INSERT INTO messages (user_id, item_id, role, content, timestamp, chat_id, intent) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (user_id, item_id, role, content, datetime.now().isoformat(), chat_id, intent)
+                (
+                    user_id,
+                    item_id,
+                    role,
+                    content,
+                    msg_ts,
+                    chat_id,
+                    intent,
+                )
             )
             
             # 检查是否需要清理旧消息（基于chat_id）
@@ -465,5 +518,239 @@ class ChatContextManager:
         except Exception as e:
             logger.error(f"回写控制命令时出错: {e}")
             conn.rollback()
+        finally:
+            conn.close()
+
+    # ------------------------------------------------------------------
+    # 买家身份档案（昵称 / 头像）
+    # ------------------------------------------------------------------
+    def upsert_contact(self, user_id, nickname=None, avatar_url=None):
+        """记录买家昵称与头像。
+
+        只覆盖「本次拿到了非空值」的字段：闲鱼不同消息类型带的字段不一致，
+        有的包只有 reminderTitle 没有头像，不能用空串把已有头像冲掉。
+        """
+        if not user_id:
+            return
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                """
+                INSERT INTO contacts (user_id, nickname, avatar_url, last_seen)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    nickname = COALESCE(NULLIF(excluded.nickname, ''), contacts.nickname),
+                    avatar_url = COALESCE(NULLIF(excluded.avatar_url, ''), contacts.avatar_url),
+                    last_seen = excluded.last_seen
+                """,
+                (
+                    str(user_id),
+                    (nickname or '').strip(),
+                    (avatar_url or '').strip(),
+                    datetime.now().isoformat(),
+                ),
+            )
+            conn.commit()
+        except Exception as e:
+            logger.error(f"写入买家档案时出错: {e}")
+            conn.rollback()
+        finally:
+            conn.close()
+
+    def get_contact(self, user_id):
+        """读取单个买家档案，返回 dict 或 None。"""
+        if not user_id:
+            return None
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        try:
+            cursor.execute("SELECT * FROM contacts WHERE user_id = ?", (str(user_id),))
+            row = cursor.fetchone()
+            return dict(row) if row else None
+        except Exception as e:
+            logger.error(f"读取买家档案时出错: {e}")
+            return None
+        finally:
+            conn.close()
+
+    def get_contacts(self, user_ids):
+        """批量读取买家档案，返回 {user_id: {nickname, avatar_url}}。"""
+        ids = [str(u) for u in (user_ids or []) if u]
+        if not ids:
+            return {}
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        try:
+            placeholders = ','.join('?' * len(ids))
+            cursor.execute(
+                f"SELECT user_id, nickname, avatar_url FROM contacts WHERE user_id IN ({placeholders})",
+                ids,
+            )
+            return {row["user_id"]: dict(row) for row in cursor.fetchall()}
+        except Exception as e:
+            logger.error(f"批量读取买家档案时出错: {e}")
+            return {}
+        finally:
+            conn.close()
+
+    # ------------------------------------------------------------------
+    # 会话模式（auto 自动回复 / manual 人工接管）
+    # ------------------------------------------------------------------
+    def set_chat_mode(self, chat_id, mode):
+        """设置会话模式。mode 仅接受 auto / manual，其余值按 auto 处理。"""
+        if not chat_id:
+            return
+        mode = 'manual' if mode == 'manual' else 'auto'
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                """
+                INSERT INTO chat_modes (chat_id, mode, updated_at) VALUES (?, ?, ?)
+                ON CONFLICT(chat_id) DO UPDATE SET
+                    mode = excluded.mode, updated_at = excluded.updated_at
+                """,
+                (str(chat_id), mode, datetime.now().isoformat()),
+            )
+            conn.commit()
+        except Exception as e:
+            logger.error(f"写入会话模式时出错: {e}")
+            conn.rollback()
+        finally:
+            conn.close()
+
+    def get_chat_mode(self, chat_id):
+        """读取会话模式，缺省 auto。"""
+        if not chat_id:
+            return 'auto'
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        try:
+            cursor.execute("SELECT mode FROM chat_modes WHERE chat_id = ?", (str(chat_id),))
+            row = cursor.fetchone()
+            return row[0] if row else 'auto'
+        except Exception as e:
+            logger.error(f"读取会话模式时出错: {e}")
+            return 'auto'
+        finally:
+            conn.close()
+
+    def get_chat_mode_info(self, chat_id):
+        """读取会话模式及其最近变更时间，返回 {'mode': ..., 'updated_at': ...}。"""
+        if not chat_id:
+            return {'mode': 'auto', 'updated_at': None}
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                "SELECT mode, updated_at FROM chat_modes WHERE chat_id = ?", (str(chat_id),)
+            )
+            row = cursor.fetchone()
+            return dict(row) if row else {'mode': 'auto', 'updated_at': None}
+        except Exception as e:
+            logger.error(f"读取会话模式详情时出错: {e}")
+            return {'mode': 'auto', 'updated_at': None}
+        finally:
+            conn.close()
+
+    def get_chat_modes(self, chat_ids):
+        """批量读取会话模式，返回 {chat_id: mode}，未记录的不出现在结果里。"""
+        ids = [str(c) for c in (chat_ids or []) if c]
+        if not ids:
+            return {}
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        try:
+            placeholders = ','.join('?' * len(ids))
+            cursor.execute(
+                f"SELECT chat_id, mode FROM chat_modes WHERE chat_id IN ({placeholders})",
+                ids,
+            )
+            return {row[0]: row[1] for row in cursor.fetchall()}
+        except Exception as e:
+            logger.error(f"批量读取会话模式时出错: {e}")
+            return {}
+        finally:
+            conn.close()
+
+    # ------------------------------------------------------------------
+    # 历史消息补全（从 IM 拉回来的旧消息）
+    # ------------------------------------------------------------------
+    def get_oldest_message_ts(self, chat_id):
+        """该会话最早一条消息的时间戳，作为历史补全的边界。
+
+        实时消息永远是最新的，所以同步历史时只补比这个时间更早的，
+        天然不会和已入库的实时消息重复。
+        """
+        if not chat_id:
+            return None
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                "SELECT MIN(timestamp) FROM messages WHERE chat_id = ?", (str(chat_id),)
+            )
+            row = cursor.fetchone()
+            return row[0] if row and row[0] else None
+        except Exception as e:
+            logger.error(f"查询会话最早消息时间出错: {e}")
+            return None
+        finally:
+            conn.close()
+
+    def add_history_message(self, chat_id, user_id, item_id, role, content, timestamp):
+        """插入一条历史消息，已存在则跳过。
+
+        不复用 add_message_by_chat：那个会按 max_history 裁剪旧消息，
+        补历史时把刚补进来的又删掉就白干了。
+        """
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                "SELECT 1 FROM messages WHERE chat_id=? AND timestamp=? AND content=? LIMIT 1",
+                (str(chat_id), timestamp, content),
+            )
+            if cursor.fetchone():
+                return False
+            # 精确匹配挡不住「实时 + 补拉」的重复：实时消息用本地 datetime.now()，
+            # 补拉用 IM 的 createAt，两者能差几十毫秒（实测 20:57:47.500 vs .614）。
+            # 同角色、同内容、10 秒内视为同一条；买家真连发两句同样的话间隔远超 10 秒。
+            cursor.execute(
+                "SELECT 1 FROM messages WHERE chat_id=? AND role=? AND content=? "
+                "AND timestamp IS NOT NULL AND ? IS NOT NULL "
+                "AND ABS(strftime('%s', timestamp) - strftime('%s', ?)) <= 10 LIMIT 1",
+                (str(chat_id), role, content, timestamp, timestamp),
+            )
+            if cursor.fetchone():
+                return False
+            cursor.execute(
+                "INSERT INTO messages (user_id, item_id, role, content, timestamp, chat_id, intent) "
+                "VALUES (?, ?, ?, ?, ?, ?, NULL)",
+                (user_id, item_id, role, content, timestamp, str(chat_id)),
+            )
+            conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"写入历史消息出错: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+
+    def get_manual_chat_ids(self):
+        """列出所有处于人工接管状态的会话，供 Bot 启动时重建内存态。"""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        try:
+            cursor.execute("SELECT chat_id FROM chat_modes WHERE mode = 'manual'")
+            return [row[0] for row in cursor.fetchall()]
+        except Exception as e:
+            logger.error(f"读取人工接管会话时出错: {e}")
+            return []
         finally:
             conn.close()

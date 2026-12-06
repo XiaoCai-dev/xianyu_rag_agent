@@ -28,6 +28,7 @@ class ChromaStore:
         from chromadb.config import Settings
 
         self.persist_dir = persist_dir
+        self.collection_name = collection_name
         if persist_dir:
             os.makedirs(persist_dir, exist_ok=True)
 
@@ -40,7 +41,76 @@ class ChromaStore:
             name=collection_name,
             metadata={"hnsw:space": "cosine"},
         )
+        # 集合维度缓存，惰性读取（None = 还没读过）
+        self._dimension: Optional[int] = None
         logger.debug(f"Chroma 集合就绪: {collection_name} @ {persist_dir}")
+
+    # ---- 维度 ----
+    @property
+    def dimension(self) -> Optional[int]:
+        """集合当前锁定的向量维度，读不到返回 None。
+
+        Chroma 的维度在**第一次写入时就被固定**了：换成维度不同的 embedding
+        模型后，所有写入都会报
+        ``Embedding dimension 1024 does not match collection dimensionality 384``，
+        而且这个错误只在真正写/查时才冒出来，初始化阶段完全静默。
+        RAGRetriever 靠这个值判断是否需要重建集合。
+        """
+        if self._dimension is None:
+            self._dimension = self._read_dimension()
+        return self._dimension
+
+    def _read_dimension(self) -> Optional[int]:
+        """从 Chroma 的 sqlite 元数据表读维度（官方 API 不暴露该字段）。"""
+        if not self.persist_dir:
+            return None
+        db = os.path.join(self.persist_dir, "chroma.sqlite3")
+        if not os.path.exists(db):
+            return None
+        try:
+            import sqlite3
+
+            conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+            try:
+                row = conn.execute(
+                    "SELECT dimension FROM collections WHERE name = ?",
+                    (self.collection_name,),
+                ).fetchone()
+            finally:
+                conn.close()
+            return int(row[0]) if row and row[0] is not None else None
+        except Exception as e:  # noqa: BLE001 - 读不到就当未知，不影响主流程
+            logger.debug(f"读取向量集合维度失败（忽略）: {e}")
+            return None
+
+    def recreate(self, dimension: Optional[int] = None) -> None:
+        """删除并重建集合 —— 向量模型维度变化后必须走这里。"""
+        try:
+            self._client.delete_collection(self.collection_name)
+        except Exception as e:  # noqa: BLE001 - 集合可能本来就不存在
+            logger.warning(f"删除旧向量集合失败（继续重建）: {e}")
+        self._collection = self._client.create_collection(
+            name=self.collection_name,
+            metadata={"hnsw:space": "cosine"},
+        )
+        self._dimension = dimension
+        logger.info(
+            f"向量集合已重建: {self.collection_name}（目标维度 {dimension or '待写入'}）"
+        )
+
+    def refresh(self) -> None:
+        """重新获取集合句柄。
+
+        集合被**另一个进程**（网页入库时迁移维度）删掉重建后，本进程手里的
+        旧句柄会一直报 ``Collection xxx does not exist``。重新 get 一次即可，
+        不涉及任何数据改写。
+        """
+        self._collection = self._client.get_or_create_collection(
+            name=self.collection_name,
+            metadata={"hnsw:space": "cosine"},
+        )
+        self._dimension = None
+        logger.info(f"向量集合句柄已刷新: {self.collection_name}")
 
     # ---- 写入 ----
     def add(
@@ -62,6 +132,8 @@ class ChromaStore:
             embeddings=embeddings,
             metadatas=metadatas,
         )
+        if embeddings:
+            self._dimension = len(embeddings[0])
         return ids
 
     # ---- 检索 ----

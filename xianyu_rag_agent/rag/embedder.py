@@ -47,7 +47,15 @@ class ApiEmbedder(BaseEmbedder):
 
         if not api_key:
             raise ValueError("EMBEDDING_PROVIDER=api 时必须配置 EMBEDDING_API_KEY")
-        self._client = OpenAI(api_key=api_key, base_url=base_url)
+        self._client = OpenAI(
+            api_key=api_key,
+            base_url=base_url,
+            # 必须显式给超时：SDK 默认 600s + 2 次重试，向量接口一挂，
+            # 单条买家消息能在回复链路里卡半小时 —— 期间连接被心跳判死、
+            # 回复发不出去，而且线程还在后台空转。
+            timeout=float(os.getenv("EMBEDDING_TIMEOUT", "20")),
+            max_retries=int(os.getenv("EMBEDDING_MAX_RETRIES", "1")),
+        )
         self.model = model
         self.base_url = base_url
 

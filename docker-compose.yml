@@ -33,6 +33,10 @@ services:
       - ./.env:/app/.env
     ports:
       - "8000:8000"
+      # 8010 是宿主机调试时常用的端口，一并映射过来。
+      # 两个地址指向同一个容器，始终只有一个 Chroma 客户端，
+      # 避免「宿主机跑一个 + 容器跑一个」把 data/chroma 写坏。
+      - "8010:8000"
     environment:
       - TZ=Asia/Shanghai
       - RUNNING_IN_DOCKER=1

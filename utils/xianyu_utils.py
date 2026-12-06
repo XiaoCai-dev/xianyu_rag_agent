@@ -19,6 +19,34 @@ def trans_cookies(cookies_str: str) -> Dict[str, str]:
     return cookies
 
 
+def merge_cookies_preserving_order(base: str, latest: str) -> str:
+    """把 ``latest`` 的值合并进 ``base``，但保持 ``base`` 的字段顺序。
+
+    为什么需要它:
+        ``requests`` 的 ``RequestsCookieJar`` 遍历顺序与原始 Cookie 字符串不一致
+        （``clear_duplicate_cookies`` 还会显式 reverse），直接拼接会得到
+        「值没变、顺序变了」的字符串。而 ``CookieStore.save`` 用字符串相等判断
+        是否有变更 —— 顺序抖动会被误判成真实变更，导致每次探活都白白重写
+        .env、并触发一次无谓的 Bot 热重载。
+
+    以 ``base`` 的顺序为骨架，只在末尾追加新出现的字段，从而让「无实质变化」
+    真的表现为字符串相等。异常时退化为 ``latest``，不阻断主流程。
+    """
+    try:
+        base_map = trans_cookies(base or "")
+        latest_map = trans_cookies(latest or "")
+    except Exception:  # noqa: BLE001
+        return latest or base or ""
+
+    if not base_map:
+        return latest or base or ""
+
+    merged = {k: latest_map.get(k, v) for k, v in base_map.items()}
+    for k, v in latest_map.items():
+        merged.setdefault(k, v)
+    return "; ".join(f"{k}={v}" for k, v in merged.items())
+
+
 def generate_mid() -> str:
     """生成mid"""
     import random

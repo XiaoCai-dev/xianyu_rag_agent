@@ -134,6 +134,7 @@ def read_logs(
         "path": path,
         "exists": True,
         "size": os.path.getsize(path),
+        "mtime": os.path.getmtime(path),
         "total_scanned": len(raw_lines),
         "count": len(filtered),
         "lines": filtered,

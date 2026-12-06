@@ -64,6 +64,8 @@ COPY .env.example .
 COPY main.py XianyuAgent.py XianyuApis.py context_manager.py ./
 COPY utils/ utils/
 COPY xianyu_rag_agent/ xianyu_rag_agent/
+COPY xianyu_login/ xianyu_login/
+COPY scripts/ scripts/
 COPY web/ web/
 
 # bot 进程默认启动命令（web 进程在 docker-compose 中用 uvicorn 覆盖）

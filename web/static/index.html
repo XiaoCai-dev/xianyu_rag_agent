@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>闲鱼助手 · 管理后台</title>
+<link rel="stylesheet" href="/static/css/app.css" />
+</head>
+<body>
+
+<!-- ================= 登录 / 注册 ================= -->
+<div id="login" class="login" hidden>
+  <section class="login-brand">
+    <div class="lb-top">
+      <div class="lb-logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 10h8M8 14h5" /><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+        </svg>
+      </div>
+      <div>
+        <div class="lb-name">闲鱼助手</div>
+        <div class="lb-sub">Ydisks Operations</div>
+      </div>
+    </div>
+
+    <div class="lb-main">
+      <h1>让 AI 替你守着店铺</h1>
+      <p class="lb-desc">WebSocket 实时接管会话，多专家路由生成回复，知识库保证每句都有出处。</p>
+      <ul class="lb-points">
+        <li><span class="dot"></span>7×24 自动值守，人工随时接管</li>
+        <li><span class="dot"></span>议价 / 技术 / 客服三路专家分流</li>
+        <li><span class="dot"></span>回复有据可依，知识可增可删</li>
+      </ul>
+    </div>
+
+    <div class="lb-foot">v1.0.0 · 本地部署，数据不出机器</div>
+  </section>
+
+  <section class="login-panel">
+    <div class="login-box">
+      <form id="login-form" class="login-form" autocomplete="on">
+        <h2 class="login-title">欢迎回来</h2>
+        <p class="login-sub">使用管理员账号登录管理后台</p>
+
+        <label class="field">
+          <span class="field-label">用户名</span>
+          <input class="input" name="username" id="login-username" value="admin" autocomplete="username" required />
+        </label>
+
+        <label class="field">
+          <span class="field-label">密码</span>
+          <input class="input" type="password" name="password" id="login-password" autocomplete="current-password" required />
+        </label>
+
+        <div id="login-error" class="form-error" hidden></div>
+        <button class="btn btn-primary btn-block" type="submit" id="login-submit">登 录</button>
+
+        <div id="pwd-hint" class="hint-box" hidden>
+          <strong>首次部署的初始密码</strong>
+          <p>已自动生成并写入 <code>data/initial_password.txt</code>，也可在容器日志里搜索「初始」查看。登录后请到「账号设置」修改。</p>
+        </div>
+      </form>
+    </div>
+  </section>
+</div>
+
+<!-- ================= 主应用 ================= -->
+<div id="app" class="app" hidden>
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 10h8M8 14h5" /><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+        </svg>
+      </div>
+      <div class="brand-text">
+        <div class="brand-name">闲鱼助手</div>
+        <div class="brand-sub">Ydisks Ops</div>
+      </div>
+    </div>
+
+    <nav class="nav" id="nav"></nav>
+
+    <div class="sidebar-foot">
+      <button class="nav-item ghost" id="password-btn">
+        <span class="ico" data-icon="key"></span><span class="label">修改密码</span>
+      </button>
+      <button class="nav-item ghost" id="collapse-btn">
+        <span class="ico" data-icon="chevron"></span><span class="label">收起侧边栏</span>
+      </button>
+      <button class="nav-item ghost" id="logout-btn">
+        <span class="ico" data-icon="logout"></span><span class="label">退出登录</span>
+      </button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div id="view" class="view"></div>
+  </main>
+</div>
+
+<div id="toast" class="toast-wrap"></div>
+
+<script type="module" src="/static/js/app.js?v=20261206a"></script>
+</body>
+</html>

@@ -5,12 +5,28 @@ from openai import OpenAI
 from loguru import logger
 
 
+def _rag_agents() -> set:
+    """哪些意图对应的 Agent 要注入知识库。
+
+    默认 tech,default：
+        - tech：参数/规格/适配类
+        - default：发货/退换/保修/支付等客服类（知识库最该覆盖的部分）
+    议价（price）默认不注入 —— 阶梯让步话术被知识库稀释反而容易乱报价。
+    """
+    raw = (os.getenv("RAG_AGENTS") or "tech,default").strip().lower()
+    return {x.strip() for x in raw.split(",") if x.strip()}
+
+
 class XianyuReplyBot:
     def __init__(self):
         # 初始化OpenAI客户端
+        # 必须显式给超时和重试次数：SDK 默认 timeout=600s、max_retries=2，
+        # 接口一旦挂住，单次回复能把进程拖死 30 分钟（期间不心跳、不收消息）。
         self.client = OpenAI(
             api_key=os.getenv("API_KEY"),
             base_url=os.getenv("MODEL_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1"),
+            timeout=float(os.getenv("MODEL_TIMEOUT", "60")),
+            max_retries=int(os.getenv("MODEL_MAX_RETRIES", "1")),
         )
         self._init_system_prompts()
         self._init_rag()
@@ -31,12 +47,28 @@ class XianyuReplyBot:
 
 
     def _init_agents(self):
-        """初始化各领域Agent"""
+        """初始化各领域Agent
+
+        哪些 Agent 接知识库由 ``RAG_AGENTS`` 控制（默认 tech,default）：
+            分类规则把「发货 / 退换 / 保修」判成 default，而这些正是店铺知识库
+            最该覆盖的问题 —— 只给 tech 接等于售后类问题永远查不到售后条款。
+        """
+        kb_agents = _rag_agents()
+        logger.info(f"知识库注入的 Agent: {sorted(kb_agents)}")
         self.agents = {
             'classify':ClassifyAgent(self.client, self.classify_prompt, self._safe_filter),
-            'price': PriceAgent(self.client, self.price_prompt, self._safe_filter),
-            'tech': TechAgent(self.client, self.tech_prompt, self._safe_filter, self.rag),
-            'default': DefaultAgent(self.client, self.default_prompt, self._safe_filter),
+            'price': PriceAgent(
+                self.client, self.price_prompt, self._safe_filter,
+                rag=self.rag if 'price' in kb_agents else None, agent_name='price',
+            ),
+            'tech': TechAgent(
+                self.client, self.tech_prompt, self._safe_filter,
+                rag=self.rag if 'tech' in kb_agents else None,
+            ),
+            'default': DefaultAgent(
+                self.client, self.default_prompt, self._safe_filter,
+                rag=self.rag if 'default' in kb_agents else None, agent_name='default',
+            ),
         }
 
     def _init_system_prompts(self):
@@ -84,18 +116,67 @@ class XianyuReplyBot:
         user_assistant_msgs = [msg for msg in context if msg['role'] in ['user', 'assistant']]
         return "\n".join([f"{msg['role']}: {msg['content']}" for msg in user_assistant_msgs])
 
-    def generate_reply(self, user_msg: str, item_desc: str, context: List[Dict], item_id: str = None) -> str:
-        """生成回复主流程"""
-        # 记录用户消息
-        # logger.debug(f'用户所发消息: {user_msg}')
+    @staticmethod
+    def _normalize_reply(text: str) -> str:
+        """把模型输出压成一行。
 
+        提示词里「每句≤10字」很容易被模型理解成「每句一行」，于是回一条消息
+        变成三行碎句（实测：'80太低了。\\n亏本价。\\n诚心要85？'）。闲鱼聊天框里
+        这样看着很生硬，而且手机上会把气泡撑得很高。
+
+        模型输出不可控，所以在代码里兜底，不依赖提示词写得够不够狠。
+        """
+        if not text:
+            return text
+
+        s = str(text).strip()
+        # "-" 是「无需回复」标记，不是列表符号，必须原样透传，
+        # 否则会被下面的列表符号清洗吃掉，变成空串发出去。
+        if s == "-":
+            return s
+
+        # markdown / 项目符号开头的行，去掉符号本身
+        s = re.sub(r"^\s*[-*•·]\s*", "", s, flags=re.M)
+
+        lines = [ln.strip() for ln in s.splitlines() if ln.strip()]
+        if not lines:
+            return ""
+        if len(lines) == 1:
+            return re.sub(r"[ \t]{2,}", " ", lines[0])
+
+        out = ""
+        for ln in lines:
+            # 中文直接拼；两侧都是 ASCII 字母数字时补一个空格，别把英文粘一起
+            if (
+                out
+                and out[-1].isascii()
+                and out[-1].isalnum()
+                and ln[0].isascii()
+                and ln[0].isalnum()
+            ):
+                out += " "
+            out += ln
+        return re.sub(r"[ \t]{2,}", " ", out).strip()
+
+    def generate_reply(self, user_msg: str, item_desc: str, context: List[Dict], item_id: str = None) -> str:
+        """生成回复（兼容旧调用）。意图请用 generate_reply_with_intent 拿。"""
+        reply, _intent = self.generate_reply_with_intent(user_msg, item_desc, context, item_id=item_id)
+        return reply
+
+    def generate_reply_with_intent(
+        self, user_msg: str, item_desc: str, context: List[Dict], item_id: str = None
+    ):
+        """生成回复，并把本次意图一起返回。
+
+        为什么不用 ``self.last_intent``:
+            改成并发回复后（不同买家并行处理），实例级字段会被别的会话覆盖 ——
+            买家 A 的「price」标签可能被写到买家 B 的消息上，议价次数也会跟着记错。
+            意图必须作为返回值跟着这一次调用走。
+        """
         formatted_context = self.format_history(context)
-        # logger.debug(f'对话历史: {formatted_context}')
 
         # 1. 路由决策
         detected_intent = self.router.detect(user_msg, item_desc, formatted_context)
-
-
 
         # 2. 获取对应Agent
 
@@ -104,29 +185,39 @@ class XianyuReplyBot:
         if detected_intent == 'no_reply':
             # 无需回复的情况
             logger.info(f'意图识别完成: no_reply - 无需回复')
-            self.last_intent = 'no_reply'
-            return "-"  # 返回特殊标记，表示无需回复
+            self.last_intent = 'no_reply'  # 兼容脚本里读 last_intent 的用法
+            return "-", 'no_reply'  # 返回特殊标记，表示无需回复
         elif detected_intent in self.agents and detected_intent not in internal_intents:
             agent = self.agents[detected_intent]
             logger.info(f'意图识别完成: {detected_intent}')
-            self.last_intent = detected_intent  # 保存当前意图
+            intent = detected_intent
         else:
             agent = self.agents['default']
             logger.info(f'意图识别完成: default')
-            self.last_intent = 'default'  # 保存当前意图
-        
+            intent = 'default'
+        self.last_intent = intent  # 保存当前意图（单线程脚本仍会读它）
+
+        # 说明为什么这次没查知识库 —— 否则「知识库有内容但回复没用上」只能靠猜
+        if self.rag is not None and intent not in _rag_agents():
+            logger.info(
+                f"[知识库] 意图 {intent} 不注入知识库"
+                f"（RAG_AGENTS={','.join(sorted(_rag_agents())) or '空'}）"
+            )
+
         # 3. 获取议价次数
         bargain_count = self._extract_bargain_count(context)
         logger.info(f'议价次数: {bargain_count}')
 
         # 4. 生成回复
-        return agent.generate(
+        reply = agent.generate(
             user_msg=user_msg,
             item_desc=item_desc,
             context=formatted_context,
             bargain_count=bargain_count,
             item_id=item_id
         )
+        # 统一压成单行再返回（"-" 表示无需回复，原样透传）
+        return self._normalize_reply(reply), intent
     
     def _extract_bargain_count(self, context: List[Dict]) -> int:
         """
@@ -214,16 +305,51 @@ class IntentRouter:
 class BaseAgent:
     """Agent基类"""
 
-    def __init__(self, client, system_prompt, safety_filter):
+    def __init__(self, client, system_prompt, safety_filter, rag=None, agent_name=""):
         self.client = client
         self.system_prompt = system_prompt
         self.safety_filter = safety_filter
+        self.rag = rag
+        self.agent_name = agent_name or type(self).__name__
 
     def generate(self, user_msg: str, item_desc: str, context: str, bargain_count: int = 0, item_id: str = None) -> str:
         """生成回复模板方法"""
         messages = self._build_messages(user_msg, item_desc, context)
+        self.inject_knowledge(messages, user_msg, item_id)
         response = self._call_llm(messages)
         return self.safety_filter(response)
+
+    def inject_knowledge(self, messages: List[Dict], user_msg: str, item_id: str = None) -> bool:
+        """把知识库检索结果拼进 system prompt，返回是否注入成功。
+
+        为什么放在基类而不是只在 TechAgent 里：
+            分类规则把「发货 / 退换 / 保修」判成 default，而这些恰恰是店铺知识库
+            最该覆盖的问题。以前只有 TechAgent 有 RAG，等于「售后类问题永远查不到
+            售后条款」，表现为「知识库明明有，回复却不用」。
+        """
+        if self.rag is None:
+            return False
+        try:
+            knowledge = self.rag.search(user_msg, item_id=item_id, top_k=3)
+        except Exception as e:  # noqa: BLE001 - 检索是增强项，坏了不能影响回复
+            logger.warning(f"[知识库] {self.agent_name} 检索异常，跳过注入: {e}")
+            return False
+
+        if not knowledge:
+            logger.info(
+                f"[知识库] {self.agent_name} 未命中（item_id={item_id or '无'}）："
+                "低于阈值，或该商品没有专属知识 —— 本次不注入"
+            )
+            return False
+
+        messages[0]["content"] += "\n▲知识库参考：\n" + knowledge
+        # 段数按「[1] [2] …」的行数算 —— 块内本身就有换行，不能数 \n
+        segments = sum(1 for ln in knowledge.splitlines() if ln.startswith("["))
+        logger.info(
+            f"[知识库] {self.agent_name} 已注入 {segments} 段"
+            f"（item_id={item_id or '无'}）"
+        )
+        return True
 
     def _build_messages(self, user_msg: str, item_desc: str, context: str) -> List[Dict]:
         """构建消息链"""
@@ -252,6 +378,8 @@ class PriceAgent(BaseAgent):
         dynamic_temp = self._calc_temperature(bargain_count)
         messages = self._build_messages(user_msg, item_desc, context)
         messages[0]['content'] += f"\n▲当前议价轮次：{bargain_count}"
+        # 只有 RAG_AGENTS 里显式带上 price 才注入（默认不带）
+        self.inject_knowledge(messages, user_msg, item_id)
 
         response = self.client.chat.completions.create(
             model=os.getenv("MODEL_NAME", "qwen-max"),
@@ -271,22 +399,14 @@ class TechAgent(BaseAgent):
     """技术咨询Agent，注入 RAG 知识库检索结果"""
 
     def __init__(self, client, system_prompt, safety_filter, rag=None):
-        super().__init__(client, system_prompt, safety_filter)
-        self.rag = rag
+        super().__init__(client, system_prompt, safety_filter, rag=rag, agent_name="tech")
 
     def generate(self, user_msg: str, item_desc: str, context: str, bargain_count: int=0, item_id: str=None) -> str:
         """重写生成逻辑"""
         messages = self._build_messages(user_msg, item_desc, context)
 
         # RAG 检索：按当前商品范围召回店铺通用 + 该商品专属知识
-        if self.rag is not None:
-            try:
-                knowledge = self.rag.search(user_msg, item_id=item_id, top_k=3)
-                if knowledge:
-                    messages[0]['content'] += "\n▲知识库参考：\n" + knowledge
-                    logger.debug("RAG 命中知识，已注入 TechAgent prompt")
-            except Exception as e:
-                logger.warning(f"RAG 检索异常，跳过注入: {e}")
+        self.inject_knowledge(messages, user_msg, item_id)
 
         response = self.client.chat.completions.create(
             model=os.getenv("MODEL_NAME", "qwen-max"),

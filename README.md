@@ -2,7 +2,7 @@
 
 [![Python](https://img.shields.io/badge/Python-3.10+-blue)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688)](https://fastapi.tiangolo.com/)
-[![Vue3](https://img.shields.io/badge/Vue3-3.5-42b883)](https://vuejs.org/)
+[![Vue3](https://img.shields.io/badge/Frontend-Vanilla_ESM-42b883)](https://developer.mozilla.org/docs/Web/JavaScript/Guide/Modules)
 [![ChromaDB](https://img.shields.io/badge/ChromaDB-0.5-FF6F00)](https://www.trychroma.com/)
 [![LLM](https://img.shields.io/badge/LLM-DashScope-7C3AED)](https://dashscope.aliyun.com/)
 [![License](https://img.shields.io/badge/License-MIT-green)](./LICENSE)
@@ -72,7 +72,7 @@ Xianyu RAG Agent 是一套闲鱼二手交易平台的智能客服系统。它在
 │  │ Dashboard│ │Conversations│ │ RAG CRUD │ │ 热更新       │  │
 │  └──────────┘ └────────────┘ └──────────┘ └──────────────┘  │
 │                                                              │
-│              Vue3 + Element Plus SPA 前端                     │
+│              原生 ES Module + Hash 路由前端                    │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -85,7 +85,8 @@ Xianyu RAG Agent 是一套闲鱼二手交易平台的智能客服系统。它在
 | **向量库** | ChromaDB | 文档向量化存储 + cosine 语义检索 |
 | **存储** | SQLite | 对话历史、商品信息、RAG 元数据、命令队列 |
 | **后端** | FastAPI + Uvicorn | REST API + 静态文件托管 |
-| **前端** | Vue3 + Element Plus | SPA 管理后台（ESM CDN，零构建） |
+| **前端** | 原生 ES Module + Hash 路由 | 侧边栏管理后台（零依赖、零构建、无 CDN） |
+| **鉴权** | HMAC 令牌 + PBKDF2 | 无状态登录态，业务接口统一鉴权 |
 | **接入** | WebSockets | 闲鱼 IM 实时消息收发 |
 | **部署** | Docker Compose | bot + web 双进程容器编排 |
 
@@ -122,6 +123,7 @@ EMBEDDING_PROVIDER=auto         # auto / local / api / off，见「运维与排�
 EMBEDDING_API_KEY=              # 留空则用本地内置向量模型
 EMBEDDING_MODEL=text-embedding-v3
 RAG_MAX_DISTANCE=               # 检索相关度阈值，留空自动（在线0.6 / 本地0.75）
+RAG_LEX_MIN=                    # 词法覆盖率阈值，留空用默认 0.30，见「向量模型怎么选」
 TOGGLE_KEYWORDS=。              # 输入句号切换人工接管
 SIMULATE_HUMAN_TYPING=False     # 模拟人工回复延迟
 CONTROL_POLL_INTERVAL=10        # 控制队列轮询间隔(秒)
@@ -131,7 +133,8 @@ LOG_DIR=data/logs               # 日志目录，网页「运行日志」读取�
 
 > **获取 Cookie**：浏览器打开 [goofish.com](https://www.goofish.com) 登录 → F12 控制台 → Network → 点任意请求 → 复制 Cookie 值
 >
-> 以上配置都可以不手动改 `.env`，直接在网页 **「配置管理」** 页面填写并保存。
+> 以上配置都可以不手动改 `.env`，直接在网页 **「系统与 AI」** 页面填写并保存。
+> 闲鱼账号（Cookie）则在 **「账号设置」** 页面管理，支持多账号切换。
 
 ### 3. 启动机器人
 
@@ -144,6 +147,20 @@ python main.py
 ```bash
 uvicorn web.app:app --host 0.0.0.0 --port 8000
 ```
+
+### 5. 首次登录
+
+平台接口默认全部需要登录。**第一次启动时会自动创建管理员账号并生成随机密码**：
+
+```bash
+# 用户名固定为 admin，密码在启动日志和这个文件里
+cat data/initial_password.txt
+```
+
+登录后请立即在左下角 **「修改密码」** 改成自己的密码，该文件会在改密成功后自动删除。
+
+> 忘记密码时，删掉 `data/auth.db` 再重启即可重新生成（会丢失平台账号，不影响业务数据）。
+> 如需开放注册，设置环境变量 `ALLOW_REGISTER=1`（默认关闭）。
 
 浏览器打开 `http://localhost:8000` 即可看到管理后台。
 
@@ -173,12 +190,15 @@ python -m xianyu_rag_agent.rag.cli stats
 ### 网页方式
 
 启动可视化平台后，进入 **「知识库」** 页面：
-1. 选择文件（支持 .txt / .md）
+1. 点击或拖拽 `.txt` / `.md` 文件到上传区（单文件 ≤ 5MB）
 2. 选择范围（店铺通用 / 指定商品）+ 填写商品 ID + 标题
 3. 点击「入库」
-4. 下方检索测试框可即时验证召回效果
+4. 右侧检索测试可即时验证召回效果：每条命中会显示**综合得分、词法覆盖率、向量相似度**，
+   分数条直观看出是哪一路信号把它捞出来的
 
 > 知识入库后，`TechAgent` 处理技术咨询时会自动检索并注入回复，无需重启。
+> 表格里的「分块」按钮可以查看某篇文档实际被切成了哪些块 —— 召回不准时先看这里，
+> 多半是切块把不相关内容合并到了一起。
 
 ---
 
@@ -186,16 +206,19 @@ python -m xianyu_rag_agent.rag.cli stats
 
 | 页面 | 功能 |
 |------|------|
-| **仪表盘** | 今日消息数、总消息、会话数、商品数、Bot 回复数、议价会话数；意图分布进度条；近 7 天消息趋势柱状图 |
-| **会话浏览** | 左侧会话列表（搜索 + 分页），右侧消息气泡（区分用户/Bot，Bot 回复带意图标签），显示议价次数和商品信息 |
-| **知识库** | 文档上传入库、文档列表删除、检索测试；向量模型可选「在线接口」或「本地内置模型」 |
-| **提示词** | 四个 Agent 提示词在线编辑，保存即写文件并触发热更新（主进程 10 秒内自动重载，无需重启） |
-| **配置管理** | 在线编辑 LLM / 向量模型 / Cookie / 行为设置，保存即写 `.env`；内置一键连通性自检 |
+| **聊天界面** | 左侧会话列表（搜索 + 分页），右侧消息气泡（区分用户/Bot，Bot 回复带意图标签），显示议价次数和商品信息；8 秒静默轮询 |
+| **账号设置** | 闲鱼账号管理：添加（粘贴 Cookie 自动解析 `unb`）、切换启用（写回 `.env` 并通知 Bot 重启）、真实探活、删除；展示长登录 token 与 Cookie 字段数 |
+| **本地知识库** | 拖拽上传入库、文档列表删除与分块预览、检索测试（显示综合分 / 词法覆盖率 / 向量相似度）；向量模型可选「在线接口」或「本地内置模型」，检索为向量 + 中文字法混合召回 |
+| **系统与 AI** | 三个 tab：模型配置（LLM / 向量 / 行为设置，保存即写 `.env`）、提示词在线编辑（保存触发主进程热更新）、连通性自检 |
 | **运行日志** | 实时查看 bot / web 两个进程日志，支持级别过滤、关键字搜索、自动刷新、下载与清空 |
+
+> 左侧边栏可收起；底部有「修改密码」与「退出登录」。仪表盘统计已并入「聊天界面」顶部的统计卡。
 
 ---
 
 ### 效果展示
+
+> ⚠️ 以下截图拍摄于旧版界面（顶部导航 + 仪表盘首页）。当前版本已改为**左侧边栏 + 登录页**的五页布局，截图待更新。
 
 <div align="center">
   <img src="./images/dashboard.png" width="600" alt="仪表盘">
@@ -233,7 +256,7 @@ python -m xianyu_rag_agent.rag.cli stats
 
 ### 1. 配置自检（推荐第一步）
 
-进入 **「配置管理」** 页面，点击 **全部检测**，会依次验证三项：
+进入 **「系统与 AI」→ 连通性自检** 标签页，点击 **全部检测**，会依次验证三项：
 
 | 检测项 | 说明 |
 |--------|------|
@@ -254,9 +277,29 @@ RAG 的 embedding 支持两种来源，由 `EMBEDDING_PROVIDER` 控制：
 | `api` | 调用 OpenAI 兼容的 `/embeddings` 接口，需填 `EMBEDDING_API_KEY` |
 | `off` | 关闭向量检索 |
 
+> 🔁 **换向量模型不用手动清库**：Chroma 集合的维度在第一次写入时就固定了，
+> 从 `local`（384 维）切到在线模型（如 `bge-m3`，1024 维）后，旧集合会一直报
+> `Embedding dimension 1024 does not match collection dimensionality 384`。
+> 现在入库时会自动检测维度差异：空集合直接重建；已有数据则**先用新模型重算全部旧块**
+> 再重建（算完才删，失败不会丢知识）。检索侧遇到维度不一致只降级为词法检索并打警告，
+> 不会偷偷改库。切完模型建议顺手重启 Bot，让它换掉旧的集合句柄。
+
 > ⚠️ 若对话模型供应商（如 agnes）**不提供** embedding 接口，请保持 `local`，或另填一家向量模型的 Key。
-> 本地模型对中文的语义区分度弱于在线模型，生产环境建议配置 DashScope 等在线 embedding；
-> 切换后相关度阈值也要跟着调（在线约 `0.6`，本地约 `0.75`，可用 `RAG_MAX_DISTANCE` 覆盖）。
+> 本地模型（`all-MiniLM-L6-v2`）是英文语料训练的，中文进 tokenizer 后大量退化成 `[UNK]`：
+> 实测「怎么发货」和「能退货吗」算出的余弦距离**完全一样**，纯向量召回在这种情况等价于随机取
+> top-k。因此检索层默认走**混合召回**：向量召回 + 中文字符级词法覆盖率打分（见
+> `xianyu_rag_agent/rag/lexical.py`），本地模型下以词法为主（0.65 / 0.35），配了在线
+> embedding 后自动切换为以向量为主（0.35 / 0.65）。
+>
+> 相关度闸门：本地模式要求词法覆盖率 ≥ `RAG_LEX_MIN`（默认 0.30），在线模式额外允许
+> 「余弦距离 ≤ `RAG_MAX_DISTANCE`」兜底，避免改写式提问被误杀。
+>
+> 改完检索逻辑记得跑一遍回归用例，它会检查「该命中的命中、不该命中的不注入、注入是否真的
+> 进了 prompt」：
+>
+> ```bash
+> docker compose exec web python scripts/verify_rag.py
+> ```
 
 ### 3. 日志去哪看
 
@@ -340,21 +383,28 @@ xianyu_rag_agent/
 │       └── cli.py              #   命令行工具
 ├── web/                        # 可视化平台
 │   ├── app.py                  #   FastAPI 入口
+│   ├── auth.py                 #   平台账号存储（PBKDF2 哈希 + 首次启动引导）
+│   ├── security.py             #   require_auth 鉴权依赖（HMAC 令牌）
+│   ├── xianyu_accounts.py      #   闲鱼多账号存储与切换
 │   ├── deps.py                 #   共享依赖（单例管理 + RAG 热重建）
 │   ├── selftest.py             #   模型 / 向量模型 / Cookie 连通性自检
 │   ├── routers/                #   API 路由
+│   │   ├── auth.py             #     登录 / 改密 / 当前用户
+│   │   ├── accounts.py         #     闲鱼账号增删改查 / 启用 / 探活
 │   │   ├── dashboard.py        #     仪表盘统计
 │   │   ├── conversations.py    #     会话浏览
 │   │   ├── rag.py              #     知识库 CRUD
 │   │   ├── prompts.py          #     提示词管理
 │   │   ├── config.py           #     .env 在线配置 + 自检接口
 │   │   └── logs.py             #     运行日志读取
-│   └── static/                 #   Vue3 前端（ESM CDN）
-│       ├── index.html
+│   └── static/                 #   原生 ESM 前端（零依赖、零构建）
+│       ├── index.html          #     登录页 + 侧边栏主框架
+│       ├── css/app.css
 │       └── js/
-│           ├── app.js          #     主应用 + hash 路由
-│           ├── api.js          #     API 客户端
-│           └── views/          #     六个页面组件
+│           ├── app.js          #     登录守卫 + hash 路由
+│           ├── api.js          #     API 客户端（自动带令牌、401 登出）
+│           ├── util.js         #     DOM / 时间 / 弹窗等工具
+│           └── views/          #     五个页面模块
 ├── prompts/                    # Agent 提示词模板
 ├── utils/                      # 闲鱼工具函数（签名/Cookie/解密）+ 日志配置
 ├── data/                       # 运行时数据（SQLite + ChromaDB + logs）
