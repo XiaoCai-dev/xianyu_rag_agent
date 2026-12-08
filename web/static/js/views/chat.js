@@ -47,6 +47,8 @@ function convItem(conv) {
 }
 
 function renderList() {
+  // 轮询请求可能在切换页面后才返回，此时 root 已被 destroy 置空
+  if (!state.root) return;
   const box = state.root.querySelector('#conv-list');
   if (!box) return;
   const kw = state.keyword.trim().toLowerCase();
@@ -77,6 +79,7 @@ function renderList() {
 }
 
 function renderEmptyChat() {
+  if (!state.root) return;
   const panel = state.root.querySelector('#chat-panel');
   if (!panel) return;
   panel.innerHTML = `<div class="empty" style="margin:auto">
@@ -86,6 +89,7 @@ function renderEmptyChat() {
 }
 
 function renderChat() {
+  if (!state.root) return;
   const panel = state.root.querySelector('#chat-panel');
   if (!panel) return;
   const conv = state.list.find((c) => c.chat_id === state.selected);
@@ -315,6 +319,7 @@ async function loadList(silent) {
     const data = await api.conversations(1, 50);
     state.list = data.items || [];
     state.total = data.total || 0;
+    if (!state.root) return; // 已切走页面，别再碰 DOM
     const totalEl = state.root.querySelector('#conv-total');
     if (totalEl) totalEl.textContent = `共 ${state.total} 个`;
     renderList();
