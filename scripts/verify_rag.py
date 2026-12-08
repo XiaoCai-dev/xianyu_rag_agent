@@ -109,7 +109,7 @@ CASES = [
 ]
 
 
-def _capture_injection(rag):
+def _capture_injection(rag, query="电池能用多久"):
     """用一个假 LLM 客户端跑一遍 TechAgent，截获它实际发出的 system prompt。
 
     只验证「检索结果有没有真的拼进 prompt」，不发起任何网络请求。
@@ -130,7 +130,7 @@ def _capture_injection(rag):
             self.chat = types.SimpleNamespace(completions=_FakeCompletions())
 
     agent = TechAgent(_FakeClient(), "你是客服助手。", lambda text: text, rag)
-    agent.generate("电池能用多久", "商品：绿联 MU006", "买家：你好", item_id=ITEM_ID)
+    agent.generate(query, "商品：绿联 MU006", "买家：你好", item_id=ITEM_ID)
     messages = captured.get("messages") or []
     return messages, (messages[0]["content"] if messages else "")
 
@@ -244,14 +244,27 @@ def main() -> int:
 
         # ---- 5. 注入 prompt ----
         print("\n5) 注入 TechAgent prompt（假客户端截获请求）")
-        injected, system_prompt = _capture_injection(rag)
+        _messages, system_prompt = _capture_injection(rag)
         ok = "知识库参考" in system_prompt and "电池" in system_prompt
+        # 注入块必须显式声明优先级：default_prompt 写着「具体服务细节以商品
+        # 描述为准」，不压过它，知识库注入了模型也照样回「以详情页为准」。
+        if "优先级高于上文" not in system_prompt:
+            ok = False
+            failures.append("注入块没有声明优先级，会被 default_prompt 的「以商品描述为准」压掉")
         print(f"   system prompt 长度 {len(system_prompt)}，含知识块 —— {'PASS' if ok else 'FAIL'}")
         if not ok:
             failures.append("命中的知识没有拼进 TechAgent 的 system prompt")
         elif verbose:
-            tail = system_prompt.split("▲知识库参考：")[-1][:120].replace("\n", " ")
+            tail = system_prompt.split("▲知识库参考")[-1][:140].replace("\n", " ")
             print(f"   注入内容片段: …{tail}")
+
+        # ---- 6. 未命中时必须给模型「无依据」约束 ----
+        print("\n6) 未命中时注入「无依据」约束")
+        _m, miss_prompt = _capture_injection(rag, query="今天天气怎么样")
+        miss_ok = "未检索到与本问题相关的店铺规则" in miss_prompt and "不要编造" in miss_prompt
+        print(f"   未命中约束 —— {'PASS' if miss_ok else 'FAIL'}")
+        if not miss_ok:
+            failures.append("未命中时没有告知模型「知识库无依据」，模型会按先验编造参数")
 
     finally:
         shutil.rmtree(workdir, ignore_errors=True)

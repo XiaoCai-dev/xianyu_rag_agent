@@ -129,9 +129,6 @@ class XianyuLive:
         # 消息过期时间配置
         self.message_expire_time = int(os.getenv("MESSAGE_EXPIRE_TIME", "300000"))  # 消息过期时间，默认5分钟
         
-        # 人工接管关键词，从环境变量读取
-        self.toggle_keywords = os.getenv("TOGGLE_KEYWORDS", "。")
-        
         # 模拟人工输入配置
         self.simulate_human_typing = os.getenv("SIMULATE_HUMAN_TYPING", "False").lower() == "true"
 
@@ -218,6 +215,16 @@ class XianyuLive:
             if command == "reload_prompts":
                 bot.reload_prompts()
                 self.context_manager.ack_control(cmd_id, "done", "prompts reloaded")
+            elif command == "reload_rag":
+                # 网页端改过知识库（改绑定 / 删除）→ 本进程的向量集合句柄和
+                # 词法索引都得作废。这里刻意不重启进程：重启要重新握手、
+                # 重新同步历史，有风控成本，而这次只是缓存失效。
+                rag = getattr(bot, "rag", None)
+                if rag is None:
+                    self.context_manager.ack_control(cmd_id, "error", "RAG 未就绪")
+                else:
+                    rag.invalidate_cache()
+                    self.context_manager.ack_control(cmd_id, "done", "rag cache invalidated")
             elif command == "restart_bot":
                 self.context_manager.ack_control(cmd_id, "done", "restarting")
                 logger.warning("收到重启命令，bot 进程即将重启以加载新配置...")
@@ -833,11 +840,6 @@ class XianyuLive:
             logger.error(f"检查系统消息失败: {e}")
             return False
 
-    def check_toggle_keywords(self, message):
-        """检查消息是否包含切换关键词"""
-        message_stripped = message.strip()
-        return message_stripped in self.toggle_keywords
-
     def is_manual_mode(self, chat_id):
         """检查特定会话是否处于人工接管模式。
 
@@ -878,15 +880,6 @@ class XianyuLive:
             del self.manual_mode_timestamps[chat_id]
         self.context_manager.set_chat_mode(chat_id, 'auto')
 
-    def toggle_manual_mode(self, chat_id):
-        """切换人工接管模式"""
-        if self.is_manual_mode(chat_id):
-            self.exit_manual_mode(chat_id)
-            return "auto"
-        else:
-            self.enter_manual_mode(chat_id)
-            return "manual"
-    
     def format_price(self, price):
         """
         处理逻辑：标准化价格（分转元）
@@ -1056,17 +1049,8 @@ class XianyuLive:
 
             # 检查是否为卖家（自己）发送的控制命令
             if send_user_id == self.myid:
-                logger.debug("检测到卖家消息，检查是否为控制命令")
-                
-                # 检查切换命令
-                if self.check_toggle_keywords(send_message):
-                    mode = self.toggle_manual_mode(chat_id)
-                    if mode == "manual":
-                        logger.info(f"🔴 已接管会话 {chat_id} (商品: {item_id})")
-                    else:
-                        logger.info(f"🟢 已恢复会话 {chat_id} 的自动回复 (商品: {item_id})")
-                    return
-                
+                logger.debug("检测到卖家消息，记为人工回复")
+
                 # 记录卖家人工回复
                 self.context_manager.add_message_by_chat(chat_id, self.myid, item_id, "assistant", send_message)
                 logger.info(f"卖家人工回复 (会话: {chat_id}, 商品: {item_id}): {send_message}")

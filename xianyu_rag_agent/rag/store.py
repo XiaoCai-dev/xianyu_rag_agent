@@ -173,6 +173,23 @@ class ChromaStore:
         if ids:
             self._collection.delete(ids=ids)
 
+    # ---- 元数据 ----
+    def update_metadata(self, ids: List[str], metadatas: List[Dict]) -> int:
+        """只更新元数据，不动向量与原文。
+
+        用于「商品换链接后把知识重新绑到新 item_id」：向量是按原文算的，
+        内容没变就不该重算（重算要调 embedding 接口，还可能改变切块边界）。
+
+        注意必须传**全量** metadata：Chroma 的 update 对缺省字段不做清除，
+        只传 {"item_id": 新值} 会让旧值被覆盖，但漏传的字段可能残留成 null。
+        """
+        if not ids:
+            return 0
+        if len(ids) != len(metadatas):
+            raise ValueError("ids 与 metadatas 数量不一致")
+        self._collection.update(ids=ids, metadatas=metadatas)
+        return len(ids)
+
     def delete_by_metadata(self, where: Dict) -> int:
         """按元数据删除，返回删除条数。"""
         got = self._collection.get(where=where, include=[])

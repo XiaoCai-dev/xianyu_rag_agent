@@ -335,7 +335,10 @@ class RAGRetriever:
         ]
 
         if not kept:
-            logger.debug("RAG 混合检索: query=%r 候选 %d 条全部低于阈值 %.2f", q, len(scored), lex_min)
+            logger.debug(
+                "RAG 混合检索: query={!r} 候选 {} 条全部低于阈值 {:.2f}",
+                q, len(scored), lex_min,
+            )
             return []
 
         # 排序：正文命中优先于「只靠标题命中」，同一正文覆盖率下再比综合分。
@@ -354,7 +357,7 @@ class RAGRetriever:
         kept = [s for s in kept if s["score"] >= floor][:top_k]
 
         logger.debug(
-            "RAG 混合检索: query=%r 候选 %d 条, best=%.3f, 保留 %d 条",
+            "RAG 混合检索: query={!r} 候选 {} 条, best={:.3f}, 保留 {} 条",
             q, len(scored), best, len(kept),
         )
         return kept
@@ -451,6 +454,61 @@ class RAGRetriever:
             return {"$or": [{"scope": "shop"}, {"item_id": item_id}]}
         return {"scope": "shop"}
 
+    # ---------- 改绑定 ----------
+    def rebind_document(self, doc_id: str, item_id: Optional[str] = None, scope: Optional[str] = None) -> int:
+        """把一篇文档重新绑定到另一个商品/范围，返回改动的块数。
+
+        为什么需要这个方法:
+            闲鱼商品下架重发会换 item_id，知识库却还绑在旧 ID 上。检索时
+            ``_build_where`` 只放 ``scope=shop`` 或 ``item_id=当前商品``，
+            于是「知识库明明有商品 FAQ，新链接的会话永远查不到」—— 表现为
+            模型自己编参数。以前只能删了重传：要重算向量、切块边界还可能变。
+
+        一致性要求:
+            向量库的块 metadata 和 ``rag_documents`` 表必须同时改。只改一边
+            会出现「管理页显示绑 A、检索却按 B 过滤」的鬼故事，而且没有任何
+            报错。两边都在这里收口。
+
+        Args:
+            doc_id: 文档 id
+            item_id: 目标商品 id；scope 为 shop 时传空串/None 表示清空绑定
+            scope: "item" | "shop"；不传则按 item_id 是否有值推断
+        """
+        rows = self.store.list_all(where={"doc_id": doc_id}, limit=1000)
+        if not rows:
+            raise ValueError(f"文档 {doc_id} 没有向量块，无法改绑定（可能已被删除）")
+
+        target_scope = (scope or ("item" if item_id else "shop")).strip().lower()
+        if target_scope not in ("item", "shop"):
+            raise ValueError(f"scope 只能是 item 或 shop，收到 {target_scope!r}")
+        if target_scope == "item" and not item_id:
+            raise ValueError("scope=item 时必须提供 item_id")
+        if target_scope == "shop":
+            item_id = ""  # 店铺通用知识不绑商品，留着旧 item_id 会被误召回
+
+        ids, metadatas = [], []
+        for r in rows:
+            meta = dict(r.get("metadata") or {})
+            meta["scope"] = target_scope
+            meta["item_id"] = item_id or ""
+            ids.append(r["id"])
+            metadatas.append(meta)
+
+        self.store.update_metadata(ids=ids, metadatas=metadatas)
+
+        if self.cm is not None:
+            self.cm.update_rag_document_binding(
+                doc_id, scope=target_scope, item_id=item_id or None
+            )
+
+        # 词法索引里缓存了块的 scope/item_id，元数据变了必须重建
+        self._lexical.rev = None
+        logger.info(
+            f"RAG 改绑定完成: doc_id={doc_id} → scope={target_scope}, "
+            f"item_id={item_id or '无'}（{len(ids)} 块）"
+        )
+        return len(ids)
+
     # ---------- 删除 ----------
     def delete_document(self, doc_id: str) -> int:
         """按 doc_id 删除该文档的所有向量块，返回删除条数。"""
@@ -466,6 +524,24 @@ class RAGRetriever:
         return self.store.list_all(where={"doc_id": doc_id}, limit=500)
 
     # ---------- 管理/调试 ----------
+    def invalidate_cache(self) -> None:
+        """让本进程的检索缓存失效（另一个进程改过知识库时调用）。
+
+        为什么需要单独一个方法:
+            ``_ensure_lexical`` 用「块数」判断要不要重建索引。改绑定只改
+            metadata、不改块数，所以 bot 进程会一直拿着旧的 scope/item_id
+            快照 —— 管理页显示已经绑到新商品，bot 的**词法**那一路却还按
+            旧 item_id 过滤，而且没有任何报错。向量那一路是实时查 where 的，
+            所以表现为「向量能命中、词法命中不了」这种半死不活的状态。
+
+            store 句柄也要重新 get：集合可能被另一个进程 recreate 过。
+        """
+        try:
+            self.store.refresh()
+        except Exception as e:  # noqa: BLE001 - 刷新失败也不能阻断主流程
+            logger.warning(f"刷新向量集合句柄失败: {e}")
+        self._lexical.rev = None
+
     def list_documents(self) -> List[Dict]:
         """列出元数据表中的所有文档记录。"""
         if self.cm is not None:

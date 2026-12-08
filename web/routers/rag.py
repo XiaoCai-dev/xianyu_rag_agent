@@ -96,6 +96,32 @@ def delete_doc(doc_id: str):
     return {"removed": removed, "doc_id": doc_id}
 
 
+@router.post("/{doc_id}/rebind")
+def rebind_doc(doc_id: str, item_id: str = None, scope: str = None):
+    """把文档重新绑定到另一个商品（商品下架重发、item_id 变了时用）。
+
+    只改元数据，不动原文和向量 —— 换绑定没必要重算 embedding，更不该
+    改变已经确认过的切块边界。
+    """
+    rag = _rag_or_503()
+    try:
+        n = rag.rebind_document(doc_id, item_id=item_id or None, scope=scope)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+    # bot 进程的检索缓存必须一起作废：它靠「块数」判断要不要重建词法索引，
+    # 而改绑定不改块数 —— 不发这条命令，bot 会继续按旧 item_id 过滤，
+    # 表现为「管理页已经绑到新商品，问答却还是查不到」。
+    get_context_manager().enqueue_control("reload_rag")
+
+    return {
+        "doc_id": doc_id,
+        "rebound_chunks": n,
+        "scope": scope or ("item" if item_id else "shop"),
+        "item_id": item_id or "",
+    }
+
+
 @router.get("/search")
 def search_docs(q: str = "", item_id: str = None, top_k: int = 3):
     """检索测试接口。

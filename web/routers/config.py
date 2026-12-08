@@ -39,7 +39,6 @@ CONFIG_FIELDS = {
     "EMBEDDING_MODEL":    ("Embedding 模型", False),
     "RAG_MAX_DISTANCE":   ("RAG 相关度阈值", False),
     "COOKIES_STR":        ("闲鱼 Cookie", True),
-    "TOGGLE_KEYWORDS":    ("人工接管关键词", False),
     "SIMULATE_HUMAN_TYPING": ("模拟人工输入", False),
     "CONTROL_POLL_INTERVAL": ("控制轮询间隔(秒)", False),
     "LOG_LEVEL":          ("日志级别", False),
@@ -107,7 +106,6 @@ class ConfigUpdate(BaseModel):
     EMBEDDING_MODEL: Optional[str] = None
     RAG_MAX_DISTANCE: Optional[str] = None
     COOKIES_STR: Optional[str] = None
-    TOGGLE_KEYWORDS: Optional[str] = None
     SIMULATE_HUMAN_TYPING: Optional[str] = None
     CONTROL_POLL_INTERVAL: Optional[str] = None
     LOG_LEVEL: Optional[str] = None

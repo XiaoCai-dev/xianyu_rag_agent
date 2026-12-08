@@ -235,6 +235,11 @@ function renderList() {
             <button class="btn btn-sm btn-ghost" data-chunks="${esc(d.doc_id)}" title="预览切块">
               ${icon('logs', 13)}分块
             </button>
+            ${
+              d.scope === 'item'
+                ? `<button class="btn btn-sm btn-ghost" data-rebind="${esc(d.doc_id)}" title="换绑到另一个商品">${icon('link', 13)}改绑定</button>`
+                : ''
+            }
             <button class="btn btn-sm btn-danger" data-del="${esc(d.doc_id)}">${icon('trash', 13)}删除</button>
           </td>
         </tr>`
@@ -244,6 +249,9 @@ function renderList() {
 
   box.querySelectorAll('[data-del]').forEach((btn) => {
     btn.addEventListener('click', () => removeDoc(btn.dataset.del));
+  });
+  box.querySelectorAll('[data-rebind]').forEach((btn) => {
+    btn.addEventListener('click', () => rebindDoc(btn.dataset.rebind));
   });
   box.querySelectorAll('[data-chunks]').forEach((btn) => {
     btn.addEventListener('click', () => previewChunks(btn.dataset.chunks));
@@ -287,6 +295,7 @@ async function load() {
     state.stats = null;
     state.error = err.message || '未知错误';
   }
+  if (!root) return; // 请求返回前已切走页面
   renderStats();
   renderList();
 }
@@ -489,6 +498,27 @@ function bindSearch() {
       }
     });
   });
+}
+
+/* ------------------------------ 改绑定 ------------------------------ */
+/**
+ * 商品下架重发会换 item_id，知识还绑在旧 ID 上时，新链接的会话永远查不到 ——
+ * 表现为「知识库明明有商品 FAQ，回复却像自己编的」。这里只改元数据，
+ * 不重算向量、也不改变已经确认过的切块。
+ */
+async function rebindDoc(docId) {
+  const raw = window.prompt('把这篇知识改绑到哪个商品 ID？\n（闲鱼商品链接里的 id= 后面那串数字）', '');
+  if (raw === null) return;
+  const itemId = raw.trim();
+  if (!itemId) return toast('商品 ID 不能为空', 'err');
+  if (!/^\d+$/.test(itemId)) return toast('商品 ID 应该是一串数字', 'err');
+  try {
+    const res = await api.ragRebind(docId, itemId);
+    toast(`已改绑到 ${res.item_id}，更新 ${res.rebound_chunks} 个块`, 'ok');
+    await load();
+  } catch (err) {
+    toast(err.message || '改绑定失败', 'err');
+  }
 }
 
 /* ------------------------------ 删除 ------------------------------ */

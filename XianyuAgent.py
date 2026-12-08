@@ -336,13 +336,31 @@ class BaseAgent:
             return False
 
         if not knowledge:
+            # 未命中也要给模型一个明确信号。以前这里直接 return，system prompt
+            # 一个字都不改，模型不知道「知识库没有」这件事，就按自己的先验把
+            # 参数、时效、运费编出来 —— 表现正是「知识库明明有内容，回复却像
+            # 自己编的」。明确告知「无依据」比放宽召回更能治幻觉。
+            messages[0]["content"] += (
+                "\n▲知识库参考：本次未检索到与本问题相关的店铺规则。\n"
+                "如买家问到发货、退换、保修、运费、支付等具体规则，"
+                "不要编造数字或承诺，可以说明以商品详情页为准，或稍后确认。"
+            )
             logger.info(
                 f"[知识库] {self.agent_name} 未命中（item_id={item_id or '无'}）："
-                "低于阈值，或该商品没有专属知识 —— 本次不注入"
+                "低于阈值，或该商品没有专属知识 —— 已注入「无依据」约束"
             )
             return False
 
-        messages[0]["content"] += "\n▲知识库参考：\n" + knowledge
+        # 注入块必须显式压过提示词里的「以商品描述为准」。
+        # default_prompt 第 2 行写着「切忌主动涉及具体技术参数……具体服务细节
+        # 以商品描述为准」，而 classify_prompt 恰好把发货/退换/保修判成 default ——
+        # 结果就是知识库里明明有「签收起 30 天保修」，模型仍然回
+        # 「以商品详情页为准」。不点破这层优先级，注入再多也是白注。
+        messages[0]["content"] += (
+            "\n▲知识库参考（优先级高于上文所有风格限制）：\n"
+            "以下为本店已确认的规则，涉及发货、退换、保修、运费、支付等问题"
+            "必须以此为准，不要回答「以商品详情为准」或含糊带过：\n" + knowledge
+        )
         # 段数按「[1] [2] …」的行数算 —— 块内本身就有换行，不能数 \n
         segments = sum(1 for ln in knowledge.splitlines() if ln.startswith("["))
         logger.info(
@@ -414,9 +432,11 @@ class TechAgent(BaseAgent):
             temperature=0.4,
             max_tokens=500,
             top_p=0.8,
-            extra_body={
-                "enable_search": True,
-            }
+            # 这里原来传了 extra_body={"enable_search": True}（DashScope 专有）。
+            # 两个问题：一是当前 base_url 是 siliconflow，该参数不生效；
+            # 二是即使生效，模型会优先引用网上的通用信息（别的商品的价格、
+            # 参数、保修政策），把刚注入的店铺知识盖掉 —— 正好是「不按知识库
+            # 回答」的另一条来路。参数类问题本来就该以商品 FAQ 为准。
         )
 
         return self.safety_filter(response.choices[0].message.content)

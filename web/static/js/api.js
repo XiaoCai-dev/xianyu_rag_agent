@@ -131,6 +131,10 @@ export const api = {
   ragList: () => request('/rag'),
   ragIngest: (formData) => request('/rag/ingest', { method: 'POST', form: formData }),
   ragDelete: (docId) => request(`/rag/${encodeURIComponent(docId)}`, { method: 'DELETE' }),
+  ragRebind: (docId, itemId, scope = 'item') => {
+    const params = new URLSearchParams({ item_id: itemId, scope });
+    return request(`/rag/${encodeURIComponent(docId)}/rebind?${params.toString()}`, { method: 'POST' });
+  },
   ragChunks: (docId) => request(`/rag/${encodeURIComponent(docId)}/chunks`),
   ragSearch: (q, itemId = '', topK = 3) => {
     const params = new URLSearchParams({ q, top_k: String(topK) });

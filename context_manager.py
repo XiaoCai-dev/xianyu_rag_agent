@@ -467,6 +467,45 @@ class ChatContextManager:
         finally:
             conn.close()
 
+    def update_rag_document_binding(self, doc_id, scope=None, item_id=None):
+        """改文档的绑定范围（scope / item_id），不动内容与向量。
+
+        闲鱼商品下架重发会换 item_id，知识库还绑在旧 ID 上时，新链接的会话
+        永远检索不到（``_build_where`` 只放 scope=shop 或本商品）。以前只能
+        删了重传，会重算向量、还可能改变切块 —— 只是换绑定没必要动内容。
+
+        Returns:
+            bool: 是否真的更新到了记录。
+        """
+        sets, params = [], []
+        if scope:
+            sets.append("scope=?")
+            params.append(scope)
+        if item_id is not None:
+            sets.append("item_id=?")
+            params.append(item_id or None)
+        if not sets:
+            return False
+
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                f"UPDATE rag_documents SET {', '.join(sets)} WHERE doc_id=? AND status='active'",
+                (*params, doc_id),
+            )
+            conn.commit()
+            ok = cursor.rowcount > 0
+            if not ok:
+                logger.warning(f"改绑定时没找到活跃文档: doc_id={doc_id}")
+            return ok
+        except Exception as e:
+            logger.error(f"改文档绑定时出错: {e}")
+            conn.rollback()
+            return False
+        finally:
+            conn.close()
+
     # ------------------------------------------------------------------
     # 进程间控制命令队列（可视化平台写，主进程读并执行）
     # ------------------------------------------------------------------

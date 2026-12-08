@@ -15,11 +15,6 @@ const GROUPS = [
     keys: ['EMBEDDING_PROVIDER', 'EMBEDDING_API_KEY', 'EMBEDDING_BASE_URL', 'EMBEDDING_MODEL', 'RAG_MAX_DISTANCE'],
   },
   {
-    title: '闲鱼接入',
-    desc: '登录态与自动回复行为。Cookie 失效会导致 Bot 退出。',
-    keys: ['COOKIES_STR', 'TOGGLE_KEYWORDS', 'SIMULATE_HUMAN_TYPING'],
-  },
-  {
     title: '运行行为',
     desc: '轮询间隔与日志级别，改完需重启 Bot 生效。',
     keys: ['CONTROL_POLL_INTERVAL', 'LOG_LEVEL'],
@@ -96,14 +91,6 @@ async function loadConfig(body) {
 function fieldControl(key, item) {
   const label = esc(item.label || key);
   const value = item.value == null ? '' : item.value;
-
-  if (key === 'COOKIES_STR') {
-    return `<label class="field">
-      <span class="field-label">${label}</span>
-      <textarea class="textarea" id="cfg-${key}" spellcheck="false" style="min-height:76px;font-family:ui-monospace,Menlo,monospace;font-size:12px">${esc(value)}</textarea>
-      <div class="field-hint">浏览器登录 goofish.com 后从开发者工具复制完整 Cookie。值被掩码表示未修改。</div>
-    </label>`;
-  }
 
   if (item.options) {
     return `<label class="field">
