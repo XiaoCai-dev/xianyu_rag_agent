@@ -484,6 +484,24 @@ xianyu_rag_agent/
 
 ---
 
+## English
+
+**Xianyu RAG Agent** — an open-source AI customer-service agent for Xianyu (Idle Fish), the Chinese second-hand marketplace.
+
+Xianyu sellers share the same three problems: nobody answers inquiries at 3 AM, replies depend entirely on personal experience, and when something goes wrong the only debugging tool is scrolling terminal logs. This project wires those into one closed loop:
+
+1. **Take over the conversation** — subscribes to Xianyu IM over a WebSocket long connection, so new messages arrive within a second and missed history is back-filled after a reconnect.
+2. **Decide how to answer** — keyword rules plus LLM intent classification route each message to one of several expert agents (bargaining / technical / support).
+3. **Answer with evidence** — technical and after-sales questions are first retrieved against a per-store knowledge base (ChromaDB), and the matched chunks are injected into the prompt by priority, so every claim traces back to a document.
+
+It also ships a web admin console where you can see *how knowledge gets added, why a reply was worded that way, and what the process is actually doing*, plus one-command Docker deployment.
+
+`Python` `FastAPI` `WebSocket` `RAG` `ChromaDB` `Multi-Agent` `Docker` `MIT`
+
+---
+
 ## 📄 License
 
-[MIT License](./LICENSE)
+[MIT License](./LICENSE) © 2026 XiaoCai-dev
+
+可自由商用、修改、再分发，保留版权声明即可。
