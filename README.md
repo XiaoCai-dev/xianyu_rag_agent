@@ -8,7 +8,9 @@
 [![Docker](https://img.shields.io/badge/Deploy-Docker_Compose-2496ED)](./docker-compose.yml)
 [![License](https://img.shields.io/badge/License-MIT-green)](./LICENSE)
 
-> 闲鱼店铺的 7×24 自动值守方案：WebSocket 实时接管会话，多专家 Agent 分流回复，RAG 知识库保证每句话有出处，配套一套完整的可视化管控台。
+> 闲鱼卖家的 7×24 自动值守方案 —— 常被叫做「**闲鱼自动回复机器人**」「**闲鱼客服助手**」「**闲鱼自动发货**工具」。
+>
+> WebSocket 实时接管会话，多专家 Agent 分流回复，RAG 知识库保证每句话有出处，配套一套完整的可视化管控台。
 
 ---
 
@@ -481,6 +483,12 @@ xianyu_rag_agent/
 也可以直接在网页 **「系统与 AI → 提示词」** 里改，保存后约 10 秒热更新，不用重启。
 
 > 注意：`default_prompt` 里若有「具体服务细节以商品描述为准」这类表述，会与知识库注入打架。注入块已显式声明优先级，但改提示词时最好别再强化「以详情页为准」。
+
+---
+
+## 🔎 相关关键词
+
+闲鱼自动回复 · 闲鱼客服助手 · 闲鱼自动发货 · 闲鱼机器人 · 闲鱼卖家工具 · 二手电商客服 · 智能客服系统 · 客服机器人开源 · RAG 知识库问答 · 检索增强生成 · 多智能体 Agent · WebSocket 实时消息 · FastAPI · ChromaDB · 本地私有化部署
 
 ---
 
